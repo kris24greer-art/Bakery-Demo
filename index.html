@@ -22,9 +22,11 @@
 (() => {
   try {
     const saved = localStorage.getItem("hp-theme");
-    if (saved === "dark" || saved === "light") {
-      document.documentElement.setAttribute("data-theme", saved);
-    }
+    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const theme = (saved === "dark" || saved === "light") ? saved : (prefersDark ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#11100F" : "#F5F3EE");
   } catch {}
 })();
 </script>
@@ -2753,19 +2755,53 @@ import {
     return el;
   }
 
-  /* ---------- Theme Toggle (Light / Dark) ---------- */
+  /* ---------- Theme Toggle (Auto System Sync + Manual Override) ---------- */
   const themeBtn = document.getElementById("theme-toggle-btn");
-  function syncThemeMeta() {
-    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+  const systemDarkMql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", isDark ? "#11100F" : "#F5F3EE");
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#11100F" : "#F5F3EE");
+    themeBtn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
   }
-  syncThemeMeta();
+
+  function getSavedTheme() {
+    try {
+      const saved = localStorage.getItem("hp-theme");
+      return (saved === "dark" || saved === "light") ? saved : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const initialTheme = getSavedTheme() || (systemDarkMql && systemDarkMql.matches ? "dark" : "light");
+  applyTheme(initialTheme);
+
+  if (systemDarkMql) {
+    const handleSystemThemeChange = (e) => {
+      if (!getSavedTheme()) {
+        applyTheme(e.matches ? "dark" : "light");
+      }
+    };
+    if (typeof systemDarkMql.addEventListener === "function") {
+      systemDarkMql.addEventListener("change", handleSystemThemeChange);
+    } else if (typeof systemDarkMql.addListener === "function") {
+      systemDarkMql.addListener(handleSystemThemeChange);
+    }
+  }
+
   themeBtn.addEventListener("click", () => {
     const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
-    try { localStorage.setItem("hp-theme", next); } catch {}
-    syncThemeMeta();
+    applyTheme(next);
+    try {
+      const systemTheme = systemDarkMql && systemDarkMql.matches ? "dark" : "light";
+      if (next === systemTheme) {
+        localStorage.removeItem("hp-theme");
+      } else {
+        localStorage.setItem("hp-theme", next);
+      }
+    } catch {}
   });
 
   /* ---------- Pickup Bag Logic ---------- */
